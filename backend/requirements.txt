@@ -40,3 +40,6 @@ openai>=1.50,<3
 
 # --- PDF export ---
 reportlab>=4.2,<5
+
+# --- MCP server (backend/mcp_server.py) ---
+mcp>=2.3,<3

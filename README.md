@@ -16,6 +16,7 @@ taxmantri-app/
 │   ├── llm.py                   Gemini client used by every AI feature
 │   ├── ratelimit.py             Per-visitor and daily request limits
 │   ├── privacy.py               "Delete my data" endpoint and 24-hour clean-up
+│   ├── mcp_server.py            MCP server: law search + regime comparison for AI clients
 │   ├── store.py, database.py    Reading and writing to PostgreSQL
 │   ├── agents/
 │   │   ├── input_agent/         Form 16 reading (OCR), validation, profile endpoints
@@ -146,6 +147,26 @@ Interactive docs are served at `/api/docs` when the backend is running.
 | POST | `/api/assistant` | Chat assistant (add `?stream=true` for live updates) |
 | DELETE | `/api/my-data` | Delete stored data |
 | GET | `/api/health` | Health check |
+
+---
+
+## MCP server
+
+TaxMantri's two core tools are also available over the [Model Context Protocol](https://modelcontextprotocol.io), so AI assistants and editors that support MCP (for example Cursor) can call them directly:
+
+| Tool | What it does |
+|---|---|
+| `search_tax_law(query, top_k=5)` | Hybrid search over the Income Tax Act knowledge base; returns passages with section references |
+| `compare_regimes(gross_salary, …)` | Runs the same tax engine as the website for both regimes and returns old tax, new tax, the recommendation and the saving |
+
+The server tells clients to cite section references and never quote a rupee amount that didn't come from a tool.
+
+```bash
+python -m backend.mcp_server            # stdio, for local clients
+python -m backend.mcp_server --http     # streamable HTTP at http://localhost:8000/mcp
+```
+
+`search_tax_law` needs `GEMINI_API_KEY` (to embed the query); `compare_regimes` works offline.
 
 ---
 
