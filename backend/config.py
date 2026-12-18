@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     # a backstop that holds even if per-IP detection is wrong.
     # Gemini free tier allows only a few hundred requests/day per project; keep headroom.
     llm_daily_cap: int = 150
+    # MCP service (backend/mcp_server.py --http): per-IP request limits, and a
+    # shared daily cap on law searches (each one is a Gemini embedding call).
+    mcp_per_minute: int = 30
+    mcp_per_day: int = 600
+    mcp_search_daily_cap: int = 1000
 
     # --- Data retention (hours). 0 disables automatic purge. ---
     data_retention_hours: int = 24

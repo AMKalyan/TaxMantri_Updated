@@ -1,4 +1,4 @@
-# Render Blueprint — backend API only.
+# Render Blueprint — backend API and the MCP server (frontend is on Vercel).
 # Postgres: Neon (free, does not expire). Redis: Upstash (free, use the rediss:// URL).
 # Secrets marked `sync: false` are entered in the Render dashboard, never committed.
 services:
@@ -28,3 +28,31 @@ services:
         value: "true"
       - key: DATA_RETENTION_HOURS
         value: "24"
+
+  # MCP server: same image, different start command. Clients connect to
+  # https://<service>.onrender.com/mcp (streamable HTTP, stateless).
+  - type: web
+    name: taxmantri-mcp
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    dockerCommand: python -m backend.mcp_server --http
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GEMINI_API_KEY      # same key as the API; used to embed search queries
+        sync: false
+      - key: REDIS_URL           # same Upstash URL as the API; holds the rate-limit counters
+        sync: false
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: MCP_PER_MINUTE
+        value: "30"
+      - key: MCP_PER_DAY
+        value: "600"
+      - key: MCP_SEARCH_DAILY_CAP
+        value: "1000"

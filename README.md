@@ -168,6 +168,8 @@ python -m backend.mcp_server --http     # streamable HTTP at http://localhost:80
 
 `search_tax_law` needs `GEMINI_API_KEY` (to embed the query); `compare_regimes` works offline.
 
+Over HTTP the server applies the same per-visitor rate limits as the website (stored in Redis) plus a daily cap on law searches, and exposes `GET /api/health`.
+
 ---
 
 ## Team

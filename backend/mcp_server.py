@@ -4,7 +4,7 @@ client (desktop AI assistants, Cursor, the MCP Inspector).
 
 Run:
     python -m backend.mcp_server            # stdio (default)
-    python -m backend.mcp_server --http     # streamable HTTP on :8000/mcp
+    python -m backend.mcp_server --http     # streamable HTTP on :8000/mcp, rate limited (see mcp_http.py)
 
 Both tools call the same code the web app uses: TaxRetriever.hybrid_search
 (BM25 + FAISS, reciprocal rank fusion) and the rule-based compare_regimes engine.
@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import threading
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, Optional
 
 import anyio
@@ -46,6 +47,15 @@ Amount = Annotated[float, Field(ge=0)]
 _retriever: Any = None
 _retriever_lock = threading.Lock()
 
+# Set by the HTTP deployment (backend/mcp_http.py) to enforce a daily search cap.
+# Returns a message when the quota is used up, otherwise None.
+_search_guard: Optional[Callable[[], Awaitable[Optional[str]]]] = None
+
+
+def set_search_guard(guard: Optional[Callable[[], Awaitable[Optional[str]]]]) -> None:
+    global _search_guard
+    _search_guard = guard
+
 
 def set_retriever(retriever: Any) -> None:
     """Inject a retriever (used by tests)."""
@@ -61,7 +71,7 @@ def get_retriever() -> Any:
             try:
                 _retriever = TaxRetriever()
             except Exception as exc:
-                logger.warning("Could not load the tax-law index: %s", exc)
+                logger.warning("Could not load the tax-law index (%s): %s", type(exc).__name__, exc, exc_info=True)
                 raise ToolError(
                     "The tax-law index is unavailable. It needs knowledge_base/indexes/ and GEMINI_API_KEY "
                     "(for query embeddings) on the server."
@@ -127,6 +137,11 @@ async def search_tax_law(
     query = query.strip()
     if not query:
         raise ToolError("Query must not be empty. Describe the rule or section to look up.")
+
+    if _search_guard is not None:
+        message = await _search_guard()
+        if message:
+            raise ToolError(message)
 
     retriever = get_retriever()
     chunks = await anyio.to_thread.run_sync(retriever.hybrid_search, query, top_k)
@@ -221,7 +236,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.http:
-        mcp.run(transport="streamable-http", host=args.host, port=args.port)
+        import uvicorn
+        from backend.mcp_http import create_http_app
+
+        # proxy_headers off: client_ip() reads X-Forwarded-For itself (right-most trusted hop).
+        uvicorn.run(create_http_app(), host=args.host, port=args.port, proxy_headers=False)
     else:
         mcp.run()
 
